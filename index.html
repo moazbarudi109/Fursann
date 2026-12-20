@@ -231,42 +231,52 @@
     }
 
         function onScanSuccess(decodedText) {
-      const cleanText = String(decodedText || '').trim();
-      if (!cleanText) return;
+      co    function onScanSuccess(decodedText) {
+      const rawText = String(decodedText || '').replace(/\uFFFD/g, '').trim();
+      if (!rawText) return;
 
       const now = Date.now();
-      if (cleanText === lastScan.code && now - lastScan.time < 3000) return;
-      lastScan = { code: cleanText, time: now };
+      if (rawText === lastScan.code && now - lastScan.time < 3000) return;
+      lastScan = { code: rawText, time: now };
 
       let studentId = '';
       let studentName = '';
 
       try {
-        const parsed = JSON.parse(cleanText);
+        const parsed = JSON.parse(rawText);
         if (parsed && typeof parsed === 'object') {
           studentId = String(parsed.id || '').trim();
           studentName = String(parsed.name || '').trim();
         }
-      } catch (_) {}
+      } catch (_) {
+        const idMatch = rawText.match(/"id"\s*:\s*"([^"]+)"/);
+        const nameMatch = rawText.match(/"name"\s*:\s*"([^"]+)"/);
+        if (idMatch) studentId = idMatch[1].trim();
+        if (nameMatch) studentName = nameMatch[1].trim();
+      }
+
+      if (!studentName && rawText.includes('|')) {
+        const parts = rawText.split('|').map(s => s.trim());
+        studentId = studentId || parts[0] || '';
+        studentName = parts.slice(1).join(' ').trim();
+      }
 
       if (studentId || studentName) {
-        const matched = students.find(s => (studentId && s.id === studentId) || (studentName && s.name === studentName));
+        const matched = students.find(
+          s => (studentId && s.id === studentId) || (studentName && s.name === studentName)
+        );
         if (matched) {
           studentId = matched.id;
           studentName = matched.name;
         }
-      } else {
-        const matchedByRaw = students.find(s => s.id === cleanText || s.name === cleanText);
-        if (matchedByRaw) {
-          studentId = matchedByRaw.id;
-          studentName = matchedByRaw.name;
-        } else {
-          studentId = `QR-${cleanText.slice(0, 12)}`;
-          studentName = cleanText;
-        }
       }
 
-      if (!studentId) studentId = `QR-${now.toString().slice(-6)}`;
+      if (!studentName) {
+        studentName = rawText.replace(/^\{.*?"name"\s*:\s*"?/i, '').replace(/"?\s*\}.*$/, '').trim() || rawText;
+      }
+      if (!studentId) {
+        studentId = `QR-${now.toString().slice(-6)}`;
+      }
 
       const d = new Date();
       const dateStr = d.toISOString().slice(0, 10);
@@ -282,7 +292,8 @@
       localStorage.setItem(KEY_LOGS, JSON.stringify(logs));
       renderLogs();
       document.getElementById('scanStatus').textContent = `✅ تم تسجيل حضور: ${studentName} (${timeStr})`;
-      }
+    }
+
           
 
     function renderLogs() {

@@ -230,37 +230,60 @@
       html5Qr = null;
     }
 
-    function onScanSuccess(decodedText) {
-      const now = Date.now();
-      if (decodedText === lastScan.code && now - lastScan.time < 3000) return;
-      lastScan = { code: decodedText, time: now };
+        function onScanSuccess(decodedText) {
+      const cleanText = String(decodedText || '').trim();
+      if (!cleanText) return;
 
-      let student = null;
+      const now = Date.now();
+      if (cleanText === lastScan.code && now - lastScan.time < 3000) return;
+      lastScan = { code: cleanText, time: now };
+
+      let studentId = '';
+      let studentName = '';
+
       try {
-        const parsed = JSON.parse(decodedText);
-        student = students.find(s => s.id === parsed.id) || parsed;
-      } catch (_) {
-        student = students.find(s => s.id === decodedText || s.name === decodedText);
+        const parsed = JSON.parse(cleanText);
+        if (parsed && typeof parsed === 'object') {
+          studentId = String(parsed.id || '').trim();
+          studentName = String(parsed.name || '').trim();
+        }
+      } catch (_) {}
+
+      if (studentId || studentName) {
+        const matched = students.find(s => (studentId && s.id === studentId) || (studentName && s.name === studentName));
+        if (matched) {
+          studentId = matched.id;
+          studentName = matched.name;
+        }
+      } else {
+        const matchedByRaw = students.find(s => s.id === cleanText || s.name === cleanText);
+        if (matchedByRaw) {
+          studentId = matchedByRaw.id;
+          studentName = matchedByRaw.name;
+        } else {
+          studentId = `QR-${cleanText.slice(0, 12)}`;
+          studentName = cleanText;
+        }
       }
-      if (!student || !student.name) {
-        document.getElementById('scanStatus').textContent = 'بطاقة غير معروفة.';
-        return;
-      }
+
+      if (!studentId) studentId = `QR-${now.toString().slice(-6)}`;
 
       const d = new Date();
       const dateStr = d.toISOString().slice(0, 10);
       const timeStr = d.toTimeString().slice(0, 5);
 
-      const alreadyToday = logs.some(l => l.id === student.id && l.date === dateStr);
+      const alreadyToday = logs.some(l => l.id === studentId && l.date === dateStr);
       if (alreadyToday) {
-        document.getElementById('scanStatus').textContent = `تم تسجيل حضور (${student.name}) مسبقاً اليوم.`;
+        document.getElementById('scanStatus').textContent = `تم تسجيل حضور (${studentName}) مسبقاً اليوم.`;
         return;
       }
 
-      logs.unshift({ id: student.id, name: student.name, date: dateStr, time: timeStr });
+      logs.unshift({ id: studentId, name: studentName, date: dateStr, time: timeStr });
       localStorage.setItem(KEY_LOGS, JSON.stringify(logs));
-      document.getElementById('scanStatus').textContent = `✅ تم تسجيل حضور: ${student.name} (${timeStr})`;
-    }
+      renderLogs();
+      document.getElementById('scanStatus').textContent = `✅ تم تسجيل حضور: ${studentName} (${timeStr})`;
+      }
+          
 
     function renderLogs() {
       const q = (document.getElementById('searchLog')?.value || '').trim().toLowerCase();
